@@ -301,6 +301,11 @@ def test_projected_polarization_angle_error_broadcasts():
     np.testing.assert_allclose(dpolr, 2 * pol * 0.2)
 
 
+def test_projected_polarization_adds_angle_errors_in_quadrature():
+    dpolr = calc_pol_r(0.1, np.pi / 4, dthp=0.03, dsuntargetpa=0.04)[2]
+    assert_allclose(dpolr, 2 * 0.1 * 0.05)
+
+
 @pytest.mark.parametrize("degrees", [True, False])
 def test_scattering_plane_projection_against_sky_stokes(degrees):
     phi = np.array([0.0, 30.0, 147.0, 310.0])
