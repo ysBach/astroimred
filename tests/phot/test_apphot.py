@@ -6,10 +6,20 @@ All expected values are analytically derived.
 
 import astroapers as aap
 import numpy as np
+import pytest
+from astropy import units as u
 from astropy.nddata import CCDData
 from numpy.testing import assert_allclose
 
 from astroimred.phot.apphot import apphot_annulus
+
+
+@pytest.mark.parametrize("error", [np.full((3, 3), 300, dtype=np.int16)])
+def test_supplied_standard_deviation(error):
+    ccd = CCDData(np.ones((3, 3)), unit=u.Jy)
+    ap = aap.CircAp((1, 1), r=0.4)
+    result = apphot_annulus(ccd, ap, error=error, method="center", pandas=False)
+    assert_allclose(result["apsum_err"], [300])
 
 
 # =============================================================================

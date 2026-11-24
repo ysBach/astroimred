@@ -122,7 +122,10 @@ def photometer(
     apsum_npixs: list[float] = []
     nbadpix: list[float] = []
 
-    variance = None if err is None else np.square(err)
+    variance = None
+    if err is not None:
+        square_dtype = np.float64 if err.dtype.kind in "iu" else None
+        variance = np.square(err, dtype=square_dtype)
     for aperture in _normalize_apertures(apertures):
         ap_positions = _normalize_positions(aperture)
         ap_sums, ap_npixs = _aperture_apsum(
