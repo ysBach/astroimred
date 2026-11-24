@@ -14,6 +14,21 @@ def test_unimplemented_helpers_raise():
         imred.preproc.illumcor(CCDData(np.ones((3, 3)), unit="adu"))
 
 
+def test_array_calibration_frames_and_zero_science_exposure():
+    science = CCDData(np.full((2, 2), 10.0), unit="adu", header={"EXPTIME": 60})
+    master = np.array([[1, 2], [3, 4]], dtype=np.uint16)
+    np.testing.assert_array_equal(
+        imred.preproc.biascor(science, master).data, 10.0 - master
+    )
+    dark = imred.preproc.darkcor(
+        science, master, dark_scale=True, exptime_data=0, exptime_dark=2
+    )
+    np.testing.assert_array_equal(dark.data, science.data)
+    flat = imred.preproc.flatcor(science, master, flat_norm_value=None)
+    np.testing.assert_allclose(flat.data, 10.0 * master.mean() / master)
+    np.testing.assert_array_equal(master, [[1, 2], [3, 4]])
+
+
 class TestBiasCor:
     """Tests for `~imred.preproc.biascor` function."""
 

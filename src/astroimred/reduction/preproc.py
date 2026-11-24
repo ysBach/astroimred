@@ -112,7 +112,9 @@ def biascor(
 
     _t = Time.now()
     nccd = ccd.copy() if copy else ccd
-    mbias, mbiasname, _ = _parse_image(mbias or mbiaspath, name=mbiaspath)
+    mbias, mbiasname, _ = _parse_image(
+        mbias if mbias is not None else mbiaspath, name=mbiaspath, copy=False
+    )
     # For BIAS, header information is not needed at all... I guess?
     nccd.data = nccd.data - mbias
     _addfrm(nccd, "BIAS", mbiasname)
@@ -179,12 +181,17 @@ def darkcor(
     nccd = ccd.copy() if copy else ccd
     use_ccddata = dark_scale and exptime_dark is None
     mdark, mdarkname, _ = _parse_image(
-        mdark or mdarkpath, name=mdarkpath, force_ccddata=use_ccddata
+        mdark if mdark is not None else mdarkpath,
+        name=mdarkpath,
+        force_ccddata=use_ccddata,
+        copy=False,
     )
 
     if dark_scale:
-        exptime_data = exptime_data or ccd.header.get(exptime_key, None)
-        exptime_dark = exptime_dark or mdark.header.get(exptime_key, None)
+        if exptime_data is None:
+            exptime_data = ccd.header.get(exptime_key)
+        if exptime_dark is None:
+            exptime_dark = mdark.header.get(exptime_key)
 
         msg = "[darkcor] Dark scaled by exptime: "
         if exptime_data is None or exptime_dark is None:
@@ -267,7 +274,7 @@ def flatcor(
     _t = Time.now()
     nccd = ccd.copy() if copy else ccd
     mflat, mflatname, _ = _parse_image(
-        mflat or mflatpath, name=mflatpath, force_ccddata=False
+        mflat if mflat is not None else mflatpath, name=mflatpath, copy=False
     )
     # For FLAT, header information is not needed at all... I guess?
     if flat_mask is not None:
@@ -286,7 +293,7 @@ def flatcor(
         )
 
     if flat_norm_value is None:
-        mflat /= np.mean(mflat)
+        mflat = mflat / np.mean(mflat)
         cmt2hdr(
             nccd.header,
             "h",
@@ -294,7 +301,7 @@ def flatcor(
             s=("[flatcor] Flat normalized by its mean."),
         )
     elif float(flat_norm_value) != 1.0:
-        mflat /= float(flat_norm_value)
+        mflat = mflat / float(flat_norm_value)
         cmt2hdr(
             nccd.header,
             "h",
@@ -419,8 +426,10 @@ def frincor(
         infostr = _str(nccd, mfrinname, fun=f"{type(fringe_scale).__name__}")
     elif isinstance(fringe_scale, str):
         if fringe_scale.lower() in ["exp", "exposure", "exptime"]:
-            exptime_data = exptime_data or nccd.header.get(exptime_key, 1)
-            exptime_frin = exptime_frin or mfrin.header.get(exptime_key, 1)
+            if exptime_data is None:
+                exptime_data = nccd.header.get(exptime_key, 1)
+            if exptime_frin is None:
+                exptime_frin = mfrin.header.get(exptime_key, 1)
             scale = exptime_data / exptime_frin
             nccd.data -= scale * mfrin.data
             infostr = _str(nccd, mfrinname, fun="EXPTIME", scal=scale)
