@@ -77,7 +77,7 @@ def calc_stokes(
         Default is ``0``.
     q_off, dq_off, u_off, du_off : float, optional
         The offset of the q, u values (due to the polarization of the
-        instrument) and corresponding erorrs.
+        instrument) and corresponding errors.
         Default is ``0``.
     pa_off, dpa_off : float, optional
         The offset of the optic's position angle (due to the instrument) and
@@ -351,7 +351,7 @@ def correct_off(
         Default is ``0``.
     q_off, dq_off, u_off, du_off : float, optional
         The offset of the q, u values (due to the polarization of the
-        instrument) and corresponding erorrs.
+        instrument) and corresponding errors.
         Default is ``0``.
     in_pct : bool, optional
         If `True`, the input will be in percentage.
@@ -603,12 +603,6 @@ def calc_pol_r(
         output_degree=False,
     )
     thr = thp + suntargetpa
-    # if np.array(thr).size == 1:
-    #     thr += np.pi/2 if thr < 0 else 0
-    #     thr -= np.pi/2 if thr > np.pi else 0
-    # else:
-    #     thr[thr < 0] += np.pi/2
-    #     thr[thr > np.pi] -= np.pi/2
     cos2r = np.cos(2 * thr)
     sin2r = np.sin(2 * thr)
     polr = pol * cos2r
@@ -928,6 +922,30 @@ def proper_pol(
     psang: float | np.ndarray,
     degree: bool = True,
 ) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """Project linear polarization relative to the scattering-plane normal.
+
+    Parameters
+    ----------
+    pol : float or ndarray
+        Degree of linear polarization, in fractions or percent.
+    theta : float or ndarray
+        Calibrated celestial electric-vector position angle, north through east.
+    psang : float or ndarray
+        Raw position angle of the projected Sun-to-target direction, measured
+        north through east, as in Horizons quantity 27.
+    degree : bool, optional
+        Use degrees for both angular inputs and the output angle. Set to
+        `False` for radians.
+
+    Returns
+    -------
+    pol_r : float or ndarray
+        Polarization in the units of `pol`, positive perpendicular to the
+        scattering plane.
+    theta_r : float or ndarray
+        Signed difference between `theta` and the sky angle of the normal.
+        Linear-polarization directions are equivalent modulo half a turn.
+    """
     if not degree:
         theta = np.rad2deg(theta)
         psang = np.rad2deg(psang)
