@@ -8,7 +8,7 @@ from astropy.nddata import CCDData
 from astropy.table import QTable
 
 from ..logging import logger
-from .background import sky_fit
+from .background import _data_and_mask, sky_fit
 
 __all__ = ["PhotometryResult", "apphot_annulus", "photometer"]
 
@@ -271,42 +271,9 @@ def apphot_annulus(
     Howell (1995), ExpA.
     """
 
-    def _propagate_ccdmask(ccd, additional_mask=None):
-        """Propagate the CCDData's mask and additional mask.
-
-        Parameters
-        ----------
-        ccd : `~astropy.nddata.CCDData`, ndarray
-            The ccd to extract mask. If ndarray, it will only return a copy of
-            `additional_mask`.
-
-        additional_mask : mask-like, None
-            The mask to be propagated.
-
-        Notes
-        -----
-        The original ``ccd.mask`` is not modified. To do so,
-        >>> ccd.mask = propagate_ccdmask(ccd, additional_mask=mask2)
-        """
-        from copy import deepcopy
-
-        if additional_mask is None:
-            try:
-                mask = ccd.mask.copy()
-            except AttributeError:  # i.e., if ccd.mask is None
-                mask = None
-        else:
-            if ccd.mask is None:
-                mask = deepcopy(additional_mask)
-            else:
-                mask = ccd.mask | additional_mask
-            # except (TypeError, AttributeError):  # i.e., if ccd.mask is None:
-        return mask
-
+    _arr, _mask = _data_and_mask(ccd, mask)
     if isinstance(ccd, CCDData):
         _ccd = ccd
-        _arr = _ccd.data
-        _mask = _propagate_ccdmask(_ccd, additional_mask=mask)
         if t_exposure is None:
             try:
                 t_exposure = _ccd.header[exposure_key]
@@ -318,8 +285,6 @@ def apphot_annulus(
                 )
     else:  # ndarray
         _ccd = CCDData(data=ccd, unit="adu")
-        _arr = _ccd.data
-        _mask = mask
         if t_exposure is None:
             t_exposure = 1
             logger.warning("The exposure time info not given. Setting it to 1 sec.")
@@ -330,15 +295,6 @@ def apphot_annulus(
         raise TypeError(f"Unsupported apphot_annulus keyword(s): {unknown}")
 
     apertures = _normalize_apertures(aperture)
-
-    flag_bad = True
-    nbads = []
-    bads = []
-    if _mask is None:
-        flag_bad = False
-
-    if mask is not None:
-        _mask = np.asarray(mask, dtype=bool) if _mask is None else (_mask | mask)
 
     if error is not None:
         logger.info(
@@ -360,7 +316,7 @@ def apphot_annulus(
             err = np.sqrt(_arr / gn + (rd / gn) ** 2)
 
     measured = photometer(_arr, apertures, error=err, mask=_mask, method=method)
-    if flag_bad:
+    if _mask is not None:
         bads = (measured.nbadpix > npix_mask_ap).astype(int)
         nbads = measured.nbadpix
     else:
