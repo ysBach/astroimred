@@ -294,6 +294,12 @@ class TestCalcPol:
 # =============================================================================
 # Tests for calc_pol_r
 # =============================================================================
+def test_projected_polarization_angle_error_broadcasts():
+    pol = np.array([0.1, 0.2])
+    _, _, dpolr, _ = calc_pol_r(pol, np.pi / 4, dsuntargetpa=0.2)
+    np.testing.assert_allclose(dpolr, 2 * pol * 0.2)
+
+
 class TestCalcPolR:
     """Tests for calc_pol_r function (proper polarization following Lyot)."""
 

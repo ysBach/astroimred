@@ -612,8 +612,8 @@ def calc_pol_r(
     cos2r = np.cos(2 * thr)
     sin2r = np.sin(2 * thr)
     polr = pol * cos2r
-    dpolr = np.max([quad_sum(dpol * cos2r, pol * (-2 * sin2r) * dthp), dpol], axis=0)
     dthr = quad_sum(dthp, dsuntargetpa)
+    dpolr = np.maximum(quad_sum(dpol * cos2r, 2 * pol * sin2r * dthr), dpol)
     polr, dpolr = percent_scale(
         polr, dpolr, input_percent=False, output_percent=out_pct
     )
