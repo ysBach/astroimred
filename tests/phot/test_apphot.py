@@ -8,13 +8,37 @@ import astroapers as aap
 import numpy as np
 import pytest
 from astropy import units as u
-from astropy.nddata import CCDData
+from astropy.nddata import (
+    CCDData,
+    InverseVariance,
+    StdDevUncertainty,
+    VarianceUncertainty,
+)
 from numpy.testing import assert_allclose
 
 from astroimred.phot.apphot import apphot_annulus
 
 
-@pytest.mark.parametrize("error", [np.full((3, 3), 300, dtype=np.int16)])
+@pytest.mark.parametrize(
+    "kind, value, unit",
+    [
+        (StdDevUncertainty, 3000, u.mJy),
+        (VarianceUncertainty, 9, u.Jy**2),
+        (InverseVariance, 1 / 9, u.Jy**-2),
+    ],
+)
+def test_single_pixel_ccd_uncertainty(kind, value, unit):
+    ccd = CCDData(
+        np.ones((3, 3)), unit=u.Jy, uncertainty=kind(np.full((3, 3), value), unit=unit)
+    )
+    ap = aap.CircAp((1, 1), r=0.4)
+    result = apphot_annulus(ccd, ap, method="center", pandas=False)
+    assert_allclose(result["apsum_err"], [3])
+
+
+@pytest.mark.parametrize(
+    "error", [np.full((3, 3), 300, dtype=np.int16), np.full((3, 3), 300000) * u.mJy]
+)
 def test_supplied_standard_deviation(error):
     ccd = CCDData(np.ones((3, 3)), unit=u.Jy)
     ap = aap.CircAp((1, 1), r=0.4)

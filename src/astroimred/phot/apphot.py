@@ -4,7 +4,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from astropy import units as u
-from astropy.nddata import CCDData
+from astropy.nddata import (
+    CCDData,
+    InverseVariance,
+    StdDevUncertainty,
+    VarianceUncertainty,
+)
 from astropy.table import QTable
 
 from ..logging import logger
@@ -221,7 +226,9 @@ def apphot_annulus(
         Ignored when `t_exposure` is supplied. Default is ``"EXPTIME"``.
 
     error : array-like or `~astropy.units.Quantity`, optional
-        Pixel-wise error map to propagate to source-sum and magnitude errors.
+        Per-pixel standard deviation. Quantities are converted to the image unit.
+        If omitted, use the CCD uncertainty when available, then the detector
+        noise model.
 
     sky_keys : dict, optional
         Keyword arguments for `sky_fit`. If `None`, use 3-sigma, 5-iteration
@@ -304,13 +311,19 @@ def apphot_annulus(
             "Ignore any uncertainty extension in the original CCD, "
             + "and use provided uncertainty map."
         )
-        err = error.copy()
-        if isinstance(err, CCDData):
-            err = err.data
+        if isinstance(error, CCDData):
+            error = error.quantity
+        err = error.to_value(_ccd.unit) if isinstance(error, u.Quantity) else error
     else:
-        try:
-            err = _ccd.uncertainty.array
-        except AttributeError:
+        uncertainty = _ccd.uncertainty
+        if uncertainty is not None:
+            if isinstance(uncertainty, (VarianceUncertainty, InverseVariance)):
+                uncertainty = uncertainty.represent_as(StdDevUncertainty)
+            if uncertainty.unit is not None and uncertainty.unit != _ccd.unit:
+                err = uncertainty.quantity.to_value(_ccd.unit)
+            else:
+                err = uncertainty.array
+        else:
             gn = float(_ccd.header.get(gain, 1) if isinstance(gain, str) else gain)
             rd = float(
                 _ccd.header.get(rdnoise, 0) if isinstance(rdnoise, str) else rdnoise
