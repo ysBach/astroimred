@@ -16,6 +16,7 @@ from astroimred.phot.polarimetry import (
     correct_eff,
     correct_off,
     correct_pa,
+    proper_pol,
 )
 
 
@@ -300,12 +301,44 @@ def test_projected_polarization_angle_error_broadcasts():
     np.testing.assert_allclose(dpolr, 2 * pol * 0.2)
 
 
+@pytest.mark.parametrize("degrees", [True, False])
+def test_scattering_plane_projection_against_sky_stokes(degrees):
+    phi = np.array([0.0, 30.0, 147.0, 310.0])
+    theta = np.array([90.0, 30.0, 12.0, 67.0])
+    p = 0.1
+    q = p * np.cos(2 * np.deg2rad(theta))
+    u = p * np.sin(2 * np.deg2rad(theta))
+    expected = -q * np.cos(2 * np.deg2rad(phi)) - u * np.sin(2 * np.deg2rad(phi))
+    rotation = -((phi + 90) % 180)
+    if not degrees:
+        phi, theta, rotation = np.deg2rad([phi, theta, rotation])
+    pol_raw, angle_raw = proper_pol(p, theta, phi, degree=degrees)
+    pol_signed, angle_signed, _, _ = calc_pol_r(
+        p, theta, suntargetpa=rotation, in_deg=degrees, out_deg=degrees
+    )
+    assert_allclose(pol_raw, expected, atol=1e-15)
+    assert_allclose(pol_signed, expected, atol=1e-15)
+    assert_allclose(angle_raw, angle_signed, atol=1e-13)
+
+
+def test_nic_reflected_angle_preserves_projected_polarization():
+    theta_sky = np.array([36.0, 120.0, 172.0])
+    phi = np.array([22.0, 215.0, 310.0])
+    p = 0.15
+    projected, relative = proper_pol(p, theta_sky, phi)
+    archived, relative_archived, _, _ = calc_pol_r(
+        p, 90 - theta_sky, suntargetpa=phi, in_deg=True, out_deg=True
+    )
+    assert_allclose(archived, projected, atol=1e-15)
+    assert_allclose((relative_archived + relative + 90) % 180 - 90, 0, atol=1e-13)
+
+
 class TestCalcPolR:
     """Tests for calc_pol_r function (proper polarization following Lyot)."""
 
     def test_calc_pol_r_aligned(self):
         """
-        Test proper polarization when aligned with scattering plane.
+        Test polarization along the supplied reference axis.
 
         pol = 0.1, theta = 0
         suntargetpa = 0
@@ -319,9 +352,9 @@ class TestCalcPolR:
         assert_allclose(polr, 0.1, rtol=1e-10)
         assert_allclose(thr, 0.0, atol=1e-10)
 
-    def test_calc_pol_r_perpendicular(self):
+    def test_calc_pol_r_at_45_degrees(self):
         """
-        Test proper polarization when perpendicular to scattering plane.
+        Test the zero projection halfway between the reference axes.
 
         pol = 0.1, theta = pi/4
         suntargetpa = 0
