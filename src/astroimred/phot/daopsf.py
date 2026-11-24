@@ -433,7 +433,7 @@ class IntegratedGaussian2D(Fittable2DModel):
         """Two dimensional Gaussian function derivative with respect to parameters."""
         sqrt2sig = np.sqrt(2) * stddev
         twosigsq = 2 * stddev**2
-        flux_2sqrtpi = flux / (2 * np.sqrt(np.pi))
+        centroid_factor = flux / (2 * np.sqrt(2 * np.pi) * stddev)
         x1 = x - x_mean - 0.5
         x2 = x - x_mean + 0.5
         y1 = y - y_mean - 0.5
@@ -446,8 +446,8 @@ class IntegratedGaussian2D(Fittable2DModel):
         erfyy = erf(y2 / sqrt2sig) - erf(y1 / sqrt2sig)
 
         dg_df = (erfxx * erfyy) / 4
-        dg_dx_mean = flux_2sqrtpi * (e_x1_2s_sq - e_x2_2s_sq) * erfyy
-        dg_dy_mean = flux_2sqrtpi * (e_y1_2s_sq - e_y2_2s_sq) * erfxx
+        dg_dx_mean = centroid_factor * (e_x1_2s_sq - e_x2_2s_sq) * erfyy
+        dg_dy_mean = centroid_factor * (e_y1_2s_sq - e_y2_2s_sq) * erfxx
         dg_dstddev = (
             flux
             / (twosigsq * np.sqrt(2 * np.pi))
