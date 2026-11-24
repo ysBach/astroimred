@@ -16,7 +16,7 @@ from astropy.nddata import (
 )
 from numpy.testing import assert_allclose
 
-from astroimred.phot.apphot import apphot_annulus
+from astroimred.phot.apphot import apphot_annulus, photometer
 from astroimred.phot.daopsf import IntegratedGaussian2D
 
 
@@ -45,6 +45,14 @@ def test_supplied_standard_deviation(error):
     ap = aap.CircAp((1, 1), r=0.4)
     result = apphot_annulus(ccd, ap, error=error, method="center", pandas=False)
     assert_allclose(result["apsum_err"], [300])
+
+
+@pytest.mark.parametrize("dtype, value", [(np.float16, 300), (np.float32, 1e20)])
+def test_photometer_squares_float_errors_without_overflow(dtype, value):
+    error = np.full((3, 3), value, dtype=dtype)
+    ap = aap.CircAp((1, 1), r=0.4)
+    result = photometer(np.ones((3, 3)), ap, error=error, method="center")
+    assert_allclose(result.apsum_err, [float(error[0, 0])])
 
 
 @pytest.mark.parametrize("sigma", [0.6, 1.7])
