@@ -311,7 +311,7 @@ def apphot_annulus(
             + "and use provided uncertainty map."
         )
         if isinstance(error, CCDData):
-            error = error.quantity
+            error = u.Quantity(error.data, error.unit)
         err = error.to_value(_ccd.unit) if isinstance(error, u.Quantity) else error
     else:
         uncertainty = _ccd.uncertainty

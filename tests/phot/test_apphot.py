@@ -38,7 +38,12 @@ def test_single_pixel_ccd_uncertainty(kind, value, unit):
 
 
 @pytest.mark.parametrize(
-    "error", [np.full((3, 3), 300, dtype=np.int16), np.full((3, 3), 300000) * u.mJy]
+    "error",
+    [
+        np.full((3, 3), 300, dtype=np.int16),
+        np.full((3, 3), 300000) * u.mJy,
+        CCDData(np.full((3, 3), 300000.0), unit=u.mJy),
+    ],
 )
 def test_supplied_standard_deviation(error):
     ccd = CCDData(np.ones((3, 3)), unit=u.Jy)
