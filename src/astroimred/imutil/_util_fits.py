@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from itertools import product
 from math import prod
 from pathlib import Path
+from string import ascii_uppercase
 from typing import Any
 
 import imcombiners as imc
@@ -338,7 +339,7 @@ def _parse_imc_data_header(
         data = (item.data.copy() if copy else item.data) if parse_data else None
         header = None
         if parse_header:
-            header = fits.Header(item.header)
+            header = fits.Header(item.header).copy()
             header["NAXIS"] = item.data.ndim
             for axis, size in enumerate(reversed(item.data.shape), start=1):
                 header[f"NAXIS{axis}"] = size
@@ -1318,24 +1319,47 @@ def log_zsw_table(
 
 def apply_output_offsets(
     header: fits.Header,
-    ndim: int,
     offsets: np.ndarray,
-    use_wcs: bool,
-    use_phy: bool,
+    trimsec: str | None,
+    raw_shape: Sequence[int],
 ) -> None:
-    """Shift output WCS/physical reference keywords after offset combination.
+    """Shift output WCS and physical reference keywords to the output grid.
 
-    The combined image is written in the normalized output frame. For WCS or
-    physical-offset modes, the first image's reference keywords must be shifted
-    by its normalized offset so viewers such as ds9 align the result.
+    Pixel ``p`` (0-based) of the first input lands on output pixel
+    ``p - t + o_0``, where ``t`` is the start of `trimsec` and ``o_0`` the
+    normalized offset of the first input. So every ``CRPIXja`` (primary and
+    alternate WCS) and ``LTVj`` of `header` is shifted by ``o_0 - t`` on its
+    axis, for every offset mode. A missing ``LTVj`` (default 0) is written
+    only when its shift is not zero.
+
+    Parameters
+    ----------
+    header : `~astropy.io.fits.Header`
+        Header of the first input. Modified in place.
+    offsets : ndarray
+        Normalized integer offsets in NumPy axis order, one row per input.
+    trimsec : str or None
+        FITS-style trim section applied to every input.
+    raw_shape : sequence of int
+        Untrimmed shape of the first input in NumPy axis order.
     """
-    if use_wcs:  # NOTE: the indexing in python is [z, y, x] order!!
-        for i in range(ndim, 0, -1):
-            header[f"CRPIX{i}"] += offsets[0][ndim - i]
-
-    if use_phy:  # NOTE: the indexing in python is [z, y, x] order!!
-        for i in range(ndim, 0, -1):
-            header[f"LTV{i}"] += offsets[0][ndim - i]
+    ndim = len(raw_shape)
+    slices = _trim_slices(trimsec, raw_shape)
+    if any(sl.step not in (None, 1) for sl in slices):
+        logger.warning(
+            "trimsec=%s has a step. CRPIX and LTV are shifted by its start only; "
+            "the change of pixel scale is not applied to the header.",
+            trimsec,
+        )
+    for j in range(1, ndim + 1):  # FITS axis j is NumPy axis ndim - j
+        axis = ndim - j
+        shift = int(offsets[0][axis]) - slices[axis].indices(int(raw_shape[axis]))[0]
+        if shift == 0:
+            continue
+        for alt in ("", *ascii_uppercase):
+            if (key := f"CRPIX{j}{alt}") in header:
+                header[key] += shift
+        header[f"LTV{j}"] = header.get(f"LTV{j}", 0) + shift
 
 
 def write_imcombine_outputs(

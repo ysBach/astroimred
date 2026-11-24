@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from astropy.io import fits
 from astropy.nddata import CCDData
+from astropy.wcs import WCS
 
 from astroimred.imutil.imcombine import imcombine
 
@@ -608,6 +609,36 @@ class TestImCombine:
 
         with pytest.raises(ValueError, match="only a translation"):
             imcombine(images, offsets="wcs", combine="average")
+
+    def test_trimsec_shifts_crpix_and_ltv(self):
+        """Output WCS must equal the input WCS sliced by the trim section."""
+        shape = (16, 15)
+        hdr = _wcs_header_for_offset((0, 0), shape)
+        hdr["CTYPE1"], hdr["CTYPE2"] = "RA---TAN-SIP", "DEC--TAN-SIP"
+        hdr["CRPIX1"], hdr["CRPIX2"] = 7.5, 5.0
+        hdr["A_ORDER"], hdr["A_2_0"], hdr["A_1_1"] = 2, 1e-3, 5e-4
+        hdr["B_ORDER"], hdr["B_0_2"], hdr["B_1_1"] = 2, -1e-3, 2e-4
+        images = [CCDData(np.ones(shape), unit="adu", header=hdr) for _ in range(2)]
+
+        result = imcombine(images, trimsec="[3:12,4:13]", combine="average")
+        t_xy = np.array([2, 3])  # 0-based trim start in (x, y)
+        pixels = np.array([[0, 0], [9, 0], [0, 9], [9, 9], [4.3, 6.1]])
+        sky_out = WCS(result.header).all_pix2world(pixels, 0)
+        sky_in = WCS(hdr).all_pix2world(pixels + t_xy, 0)
+        np.testing.assert_allclose(sky_out, sky_in, rtol=0, atol=1e-12)
+        assert (result.header["LTV1"], result.header["LTV2"]) == (-2, -3)
+        assert images[0].header["CRPIX1"] == 7.5
+
+    def test_user_offsets_shift_crpix(self):
+        """User offsets move the first image, so its CRPIX moves with it."""
+        hdr = _wcs_header_for_offset((0, 0), (5, 5))
+        hdr["CRPIX1"] = 3.0
+        images = [CCDData(np.zeros((5, 5)), unit="adu", header=hdr) for _ in range(2)]
+
+        result = imcombine(images, offsets=[[0, 0], [0, -2]], combine="average")
+        assert result.header["CRPIX1"] == 5.0
+        assert result.header["CRPIX2"] == hdr["CRPIX2"]
+        assert images[0].header["CRPIX1"] == 3.0
 
     def test_physical_offsets_lmedian_aux_analytical(self, tmp_path):
         """LTV/LTM physical offsets should match direct lower-median math."""

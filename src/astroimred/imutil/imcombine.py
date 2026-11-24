@@ -529,13 +529,10 @@ def imcombine(
         offsets=offsets,
     )
     hdr0 = metadata["hdr0"]
-    ndim = metadata["ndim"]
     shapes = metadata["shapes"]
     raw_shapes = metadata["raw_shapes"]
     offsets = metadata["offsets"]
     offset_mode = metadata["offset_mode"]
-    use_wcs = metadata["use_wcs"]
-    use_phy = metadata["use_phy"]
     imcmb_val = metadata["imcmb_val"]
     extract_exptime = metadata["extract_exptime"]
     scales = metadata["scales"]
@@ -826,7 +823,7 @@ def imcombine(
     # == Update header properly ====================================================== #
     # Update WCS or PHYSICAL keywords so that "lock frame wcs", etc, on SAO
     # ds9, for example, to give proper visualization:
-    apply_output_offsets(hdr0, ndim, offsets, use_wcs, use_phy)
+    apply_output_offsets(hdr0, offsets, trimsec, raw_shapes[0])
 
     update_hdr(
         hdr0,
