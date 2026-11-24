@@ -245,7 +245,6 @@ class IntegratedGaussianPRF(Fittable2DModel):
         )
 
 
-TWOPI = 2 * np.pi
 FLOAT_EPSILON = float(np.finfo(np.float32).tiny)
 
 # Note that we define this here rather than using the value defined in
@@ -255,73 +254,24 @@ GAUSSIAN_SIGMA_TO_FWHM = 2.0 * np.sqrt(2.0 * np.log(2.0))
 
 
 class IntegratedGaussian2D(Fittable2DModel):
-    r"""
-    Integrated Two dimensional Gaussian model. Only circular Gaussian has analytic form (using erf) for this.
+    """Integrate a circular Gaussian over each unit-square pixel.
+
     Parameters
     ----------
-    amplitude : float or `~astropy.units.Quantity`.
-        Amplitude (peak value) of the Gaussian.
-    x_mean : float or `~astropy.units.Quantity`.
-        Mean of the Gaussian in x.
-    y_mean : float or `~astropy.units.Quantity`.
-        Mean of the Gaussian in y.
-    x_stddev : float or `~astropy.units.Quantity` or None.
-        Standard deviation of the Gaussian in x before rotating by theta. Must
-        be None if a covariance matrix (``cov_matrix``) is provided. If no
-        ``cov_matrix`` is given, `None` means the default value (1).
-    y_stddev : float or `~astropy.units.Quantity` or None.
-        Standard deviation of the Gaussian in y before rotating by theta. Must
-        be None if a covariance matrix (``cov_matrix``) is provided. If no
-        ``cov_matrix`` is given, `None` means the default value (1).
-    theta : float or `~astropy.units.Quantity`, optional
-        The rotation angle as an angular quantity
-        (`~astropy.units.Quantity` or `~astropy.coordinates.Angle`)
-        or a value in radians (as a float). The rotation angle
-        increases counterclockwise. Must be `None` if a covariance matrix
-        (``cov_matrix``) is provided. If no ``cov_matrix`` is given,
-        `None` means the default value (0).
-    cov_matrix : ndarray, optional
-        A 2x2 covariance matrix. If specified, overrides the ``x_stddev``,
-        ``y_stddev``, and ``theta`` defaults.
+    flux : float, optional
+        Total flux over the plane. The default is 1.
+    x_mean, y_mean : float, optional
+        Centroid in pixels. Integer coordinates are pixel centers.
+        Both coordinates default to 0.
+    stddev : float, optional
+        Standard deviation of the underlying Gaussian in pixels. The default
+        is 1.
+
     Notes
     -----
-    Either all or none of input ``x, y``, ``[x,y]_mean`` and ``[x,y]_stddev``
-    must be provided consistently with compatible units or as unitless numbers.
-    Model formula:
-        .. math::
-            f(x, y) = A e^{-a\left(x - x_{0}\right)^{2}  -b\left(x - x_{0}\right)
-            \left(y - y_{0}\right)  -c\left(y - y_{0}\right)^{2}}
-    Using the following definitions:
-        .. math::
-            a = \left(\frac{\cos^{2}{\left (\theta \right )}}{2 \sigma_{x}^{2}} +
-            \frac{\sin^{2}{\left (\theta \right )}}{2 \sigma_{y}^{2}}\right)
-            b = \left(\frac{\sin{\left (2 \theta \right )}}{2 \sigma_{x}^{2}} -
-            \frac{\sin{\left (2 \theta \right )}}{2 \sigma_{y}^{2}}\right)
-            c = \left(\frac{\sin^{2}{\left (\theta \right )}}{2 \sigma_{x}^{2}} +
-            \frac{\cos^{2}{\left (\theta \right )}}{2 \sigma_{y}^{2}}\right)
-    If using a ``cov_matrix``, the model is of the form:
-        .. math::
-            f(x, y) = A e^{-0.5 \left(
-                    \vec{x} - \vec{x}_{0}\right)^{T} \Sigma^{-1} \left(\vec{x} - \vec{x}_{0}
-                \right)}
-    where :math:`\vec{x} = [x, y]`, :math:`\vec{x}_{0} = [x_{0}, y_{0}]`,
-    and :math:`\Sigma` is the covariance matrix:
-        .. math::
-            \Sigma = \left(\begin{array}{ccc}
-            \sigma_x^2               & \rho \sigma_x \sigma_y \\
-            \rho \sigma_x \sigma_y   & \sigma_y^2
-            \end{array}\right)
-    :math:`\rho` is the correlation between ``x`` and ``y``, which should
-    be between -1 and +1.  Positive correlation corresponds to a
-    ``theta`` in the range 0 to 90 degrees.  Negative correlation
-    corresponds to a ``theta`` in the range of 0 to -90 degrees.
-    See [1]_ for more details about the 2D Gaussian function.
-    See Also
-    --------
-    Gaussian1D, Box2D, Moffat2D
-    References
-    ----------
-    .. [1] https://en.wikipedia.org/wiki/Gaussian_function
+    Each pixel receives the product of the two one-dimensional Gaussian
+    integrals over its edges, multiplied by the total flux. Cropping the
+    image removes flux outside the crop.
     """
 
     flux = Parameter(default=1, description="Total flux of the integrated Gaussian")
@@ -365,43 +315,7 @@ class IntegratedGaussian2D(Fittable2DModel):
         return self.stddev * GAUSSIAN_SIGMA_TO_FWHM
 
     def bounding_box(self, factor=5.5):
-        """
-        Tuple defining the default ``bounding_box`` limits in each dimension,
-        ``((y_low, y_high), (x_low, x_high))``.
-        The default offset from the mean is 5.5-sigma, corresponding
-        to a relative error < 1e-7. The limits are adjusted for rotation.
-        Parameters
-        ----------
-        factor : float, optional
-            The multiple of `x_stddev` and `y_stddev` used to define the limits.
-            The default is 5.5.
-        Examples
-        --------
-        >>> from astropy.modeling.models import Gaussian2D
-        >>> model = Gaussian2D(x_mean=0, y_mean=0, x_stddev=1, y_stddev=2)
-        >>> model.bounding_box
-        ModelBoundingBox(
-            intervals={
-                x: Interval(lower=-5.5, upper=5.5)
-                y: Interval(lower=-11.0, upper=11.0)
-            }
-            model=Gaussian2D(inputs=('x', 'y'))
-            order='C'
-        )
-        This range can be set directly (see: `Model.bounding_box
-        <astropy.modeling.Model.bounding_box>`) or by using a different factor
-        like:
-        >>> model.bounding_box = model.bounding_box(factor=2)
-        >>> model.bounding_box
-        ModelBoundingBox(
-            intervals={
-                x: Interval(lower=-2.0, upper=2.0)
-                y: Interval(lower=-4.0, upper=4.0)
-            }
-            model=Gaussian2D(inputs=('x', 'y'))
-            order='C'
-        )
-        """
+        """Return the y and x limits at `factor` standard deviations from the center."""
         a = factor * self.stddev
 
         return (
@@ -411,7 +325,7 @@ class IntegratedGaussian2D(Fittable2DModel):
 
     @staticmethod
     def evaluate(x, y, flux, x_mean, y_mean, stddev):
-        """Two dimensional Gaussian function."""
+        """Return the flux inside each pixel centered at (x, y)."""
         sqrt2sig = np.sqrt(2) * stddev
         return (
             flux
@@ -430,7 +344,7 @@ class IntegratedGaussian2D(Fittable2DModel):
 
     @staticmethod
     def fit_deriv(x, y, flux, x_mean, y_mean, stddev):
-        """Two dimensional Gaussian function derivative with respect to parameters."""
+        """Return pixel-flux derivatives in model parameter order."""
         sqrt2sig = np.sqrt(2) * stddev
         twosigsq = 2 * stddev**2
         centroid_factor = flux / (2 * np.sqrt(2 * np.pi) * stddev)
