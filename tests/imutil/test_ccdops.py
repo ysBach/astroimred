@@ -2,8 +2,14 @@
 
 import numpy as np
 import pytest
-from astropy.nddata import CCDData
+from astropy.nddata import (
+    CCDData,
+    InverseVariance,
+    StdDevUncertainty,
+    VarianceUncertainty,
+)
 from astropy.nddata.utils import PartialOverlapError
+from astropy.wcs import WCS
 
 import astroimred as air
 from astroimred.imutil import ccdops
@@ -170,3 +176,106 @@ class TestCcdUtils:
 
         assert out.shape == (2, 4)
         assert out.unit == ccd.unit
+
+
+def _bin_test_wcs(form):
+    """TAN WCS with 0.1 deg pixels: diagonal CDELT, rotated CD, or rotated PC."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crval = [10.0, 20.0]
+    w.wcs.crpix = [3.3, 2.7]
+    rot = np.deg2rad(25)
+    matrix = np.array([[np.cos(rot), -np.sin(rot)], [np.sin(rot), np.cos(rot)]])
+    if form == "cd":
+        w.wcs.cd = 0.1 * matrix * [-1, 1]
+    else:
+        w.wcs.cdelt = [-0.1, 0.1]
+        if form == "pc":
+            w.wcs.pc = matrix
+    return w
+
+
+class TestBinCcdPropagation:
+    """bin_ccd must rebin the WCS, the mask, and the uncertainty with the data."""
+
+    @pytest.mark.parametrize("form", ["cdelt", "cd", "pc"])
+    @pytest.mark.parametrize("copy", [True, False])
+    @pytest.mark.parametrize("trim_end", [False, True])
+    def test_wcs_maps_output_centers_to_input_block_centers(self, form, copy, trim_end):
+        f = np.array([3, 2])  # (x, y)
+        shape = (5, 7) if trim_end else (4, 6)
+        w = _bin_test_wcs(form)
+        out = ccdops.bin_ccd(
+            CCDData(np.ones(shape), unit="adu", wcs=w),
+            factors=tuple(f),
+            trim_end=trim_end,
+            copy=copy,
+        )
+        q = np.array([[0, 0], [1, 1], [0.3, 1.2]])
+        expected = w.all_pix2world(f * q + (f - 1) / 2, 0)
+        np.testing.assert_allclose(out.wcs.all_pix2world(q, 0), expected, atol=1e-12)
+
+    @pytest.mark.parametrize("form", ["cdelt", "cd", "pc"])
+    def test_header_wcs_keywords_are_rebinned(self, form):
+        f = np.array([3, 2])
+        w = _bin_test_wcs(form)
+        hdr = w.to_header()
+        if form == "cd":  # to_header() writes PC and CDELT, so write CD by hand
+            for key in ("PC1_1", "PC1_2", "PC2_1", "PC2_2", "CDELT1", "CDELT2"):
+                del hdr[key]
+            for (i, j), value in np.ndenumerate(w.wcs.cd):
+                hdr[f"CD{i + 1}_{j + 1}"] = value
+        out = ccdops.bin_ccd(
+            CCDData(np.ones((4, 6)), unit="adu", header=hdr), factors=tuple(f)
+        )
+        assert ("CD1_1" in out.header) == (form == "cd")
+        assert ("PC1_1" in out.header) == (form == "pc")
+        q = np.array([[0, 0], [1, 1], [0.3, 1.2]])
+        expected = WCS(hdr).all_pix2world(f * q + (f - 1) / 2, 0)
+        np.testing.assert_allclose(
+            WCS(out.header).all_pix2world(q, 0), expected, atol=1e-12
+        )
+
+    def test_sip_distortion_raises(self):
+        hdr = _bin_test_wcs("cdelt").to_header()
+        hdr["CTYPE1"], hdr["CTYPE2"] = "RA---TAN-SIP", "DEC--TAN-SIP"
+        hdr["A_ORDER"], hdr["A_2_0"] = 2, 1e-3
+        hdr["B_ORDER"], hdr["B_0_2"] = 2, 1e-3
+        ccd = CCDData(np.ones((4, 6)), unit="adu", header=hdr)
+        with pytest.raises(ValueError, match="distortion"):
+            ccdops.bin_ccd(ccd, factors=(3, 2))
+
+    @pytest.mark.parametrize("copy", [True, False])
+    @pytest.mark.parametrize(
+        "kind, value, sum_value, mean_value",
+        [
+            (StdDevUncertainty, 2.0, 2 * np.sqrt(6), 2 / np.sqrt(6)),
+            (VarianceUncertainty, 4.0, 24.0, 4 / 6),
+            (InverseVariance, 0.25, 1 / 24, 6 / 4),
+        ],
+    )
+    def test_mask_and_uncertainty_are_binned(
+        self, copy, kind, value, sum_value, mean_value
+    ):
+        mask = np.zeros((4, 6), dtype=bool)
+        mask[0, 0] = True
+        for binfunc, expected in ((np.sum, sum_value), (np.mean, mean_value)):
+            ccd = CCDData(
+                np.ones((4, 6)),
+                unit="adu",
+                mask=mask.copy(),
+                uncertainty=kind(np.full((4, 6), value)),
+            )
+            out = ccdops.bin_ccd(ccd, factors=(3, 2), binfunc=binfunc, copy=copy)
+            assert isinstance(out.uncertainty, kind)
+            np.testing.assert_allclose(out.uncertainty.array, expected, rtol=1e-12)
+            np.testing.assert_array_equal(out.mask, [[True, False], [False, False]])
+
+    def test_median_drops_the_uncertainty(self):
+        ccd = CCDData(
+            np.ones((4, 6)),
+            unit="adu",
+            uncertainty=StdDevUncertainty(np.full((4, 6), 2.0)),
+        )
+        out = ccdops.bin_ccd(ccd, factors=(3, 2), binfunc=np.median)
+        assert out.uncertainty is None

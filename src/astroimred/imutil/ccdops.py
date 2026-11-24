@@ -1,13 +1,21 @@
 """CCDData manipulation helpers."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import deepcopy
+from string import ascii_uppercase
 
 import numpy as np
 from astro_ndslice import calc_offset_physical, offseted_shape, slicefy
 from astropy import units as u
 from astropy.coordinates import SkyCoord
-from astropy.nddata import CCDData, Cutout2D
+from astropy.nddata import (
+    CCDData,
+    Cutout2D,
+    InverseVariance,
+    NDUncertainty,
+    StdDevUncertainty,
+    VarianceUncertainty,
+)
 from astropy.nddata.utils import NoOverlapError, PartialOverlapError
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -82,17 +90,91 @@ def _update_binning_header(header, factors):
         )
 
 
-def _ccd_with_replaced_data(ccd: CCDData, data: np.ndarray) -> CCDData:
-    if ccd.mask is not None or ccd.uncertainty is not None:
-        nccd = ccd.copy()
-        nccd.data = data
-        return nccd
+def _bin_uncertainty(
+    uncertainty: NDUncertainty | None,
+    binfunc: Callable,
+    npix: int,
+    bin_kw: dict,
+) -> NDUncertainty | None:
+    """Propagate independent pixel errors through a block sum or mean.
 
-    kwargs = {"unit": ccd.unit, "header": ccd.header.copy()}
-    wcs = getattr(ccd, "wcs", None)
-    if wcs is not None:
-        kwargs["wcs"] = deepcopy(wcs)
-    return CCDData(data, **kwargs)
+    Sum: ``var' = sum(var)``. Mean: ``var' = sum(var) / npix**2``. Other
+    functions have no closed form, so the uncertainty is dropped.
+    """
+    if uncertainty is None:
+        return None
+    kinds = (StdDevUncertainty, VarianceUncertainty, InverseVariance)
+    if binfunc not in (np.sum, np.mean) or not isinstance(uncertainty, kinds):
+        logger.warning(
+            "bin_ccd propagates %s only for np.sum and np.mean; "
+            "the uncertainty is dropped for binfunc=%s.",
+            type(uncertainty).__name__,
+            getattr(binfunc, "__name__", binfunc),
+        )
+        return None
+    variance = uncertainty.represent_as(VarianceUncertainty)
+    binned = binning(variance.array, binfunc=np.sum, **bin_kw)
+    if binfunc is np.mean:
+        binned = binned / npix**2
+    return VarianceUncertainty(binned, unit=variance.unit).represent_as(
+        type(uncertainty)
+    )
+
+
+def _bin_wcs(wcs: WCS, factors: Sequence[int], shape: Sequence[int]) -> WCS:
+    """Return `wcs` for pixels binned by `factors` (xyz order).
+
+    Input pixel ``f * q + (f - 1) / 2`` (0-based) is the center of output pixel
+    ``q``. So ``CRPIX' = (CRPIX - 0.5) / f + 0.5`` (1-based) and column ``j`` of
+    the CD or PC matrix is multiplied by ``f_j``.
+    """
+    if wcs.has_distortion:
+        raise ValueError(
+            "bin_ccd cannot rebin a WCS with SIP or lookup-table distortion."
+        )
+    f = np.asarray(factors, dtype=float)
+    new = wcs.deepcopy()
+    new.wcs.crpix = (wcs.wcs.crpix - 0.5) / f + 0.5
+    if wcs.wcs.has_cd():
+        new.wcs.cd = wcs.wcs.cd * f
+    else:
+        new.wcs.pc = wcs.wcs.get_pc() * f
+    if wcs.pixel_shape is not None:
+        new.pixel_shape = tuple(shape[::-1])
+    return new
+
+
+def _bin_wcs_header(header, factors: Sequence[int]) -> None:
+    """Apply the `_bin_wcs` rule to the WCS keywords of `header` in place."""
+    if any(key in header for key in ("A_ORDER", "B_ORDER")) or any(
+        str(key).startswith(("CPDIS", "D2IMDIS")) for key in header
+    ):
+        raise ValueError(
+            "bin_ccd cannot rebin a WCS with SIP or lookup-table distortion."
+        )
+    naxis = len(factors)
+    axes = range(1, naxis + 1)
+    for alt in ("", *ascii_uppercase):
+        if not any(f"CRPIX{j}{alt}" in header for j in axes):
+            continue
+        has_cd = any(f"CD{i}_{j}{alt}" in header for i in axes for j in axes)
+        has_pc = any(f"PC{i}_{j}{alt}" in header for i in axes for j in axes)
+        for j, f in zip(axes, factors, strict=True):
+            if (key := f"CRPIX{j}{alt}") in header:
+                header[key] = (header[key] - 0.5) / f + 0.5
+            if has_cd:
+                for i in axes:
+                    if (key := f"CD{i}_{j}{alt}") in header:
+                        header[key] *= f
+            elif has_pc:
+                key = f"PC{j}_{j}{alt}"
+                header[key] = header.get(key, 1.0) * f
+                for i in axes:
+                    if i != j and (key := f"PC{i}_{j}{alt}") in header:
+                        header[key] *= f
+            else:
+                key = f"CDELT{j}{alt}"
+                header[key] = header.get(key, 1.0) * f
 
 
 def CCDData_astype(
@@ -740,7 +822,9 @@ def bin_ccd(
 
     binfunc : callable, optional.
         The function to be applied for binning, such as ``np.sum``,
-        ``np.mean``, and ``np.median``.
+        ``np.mean``, and ``np.median``. The uncertainty is propagated for
+        independent pixels only for ``np.sum`` and ``np.mean``; for other
+        functions it is dropped with a warning.
         Default: ``np.mean``.
 
     trim_end : `bool`, optional.
@@ -749,11 +833,19 @@ def bin_ccd(
         Default: `False`.
 
     update_header : `bool`, optional.
-        Whether to update header. Defaults to `True`.
+        Whether to add the binning keywords and history to the header. WCS
+        keywords are rebinned in every case.
         Default: `True`.
 
     Notes
     -----
+    A binned pixel is masked when any of its input pixels is masked. The WCS
+    (``ccd.wcs`` and the header keywords) is rebinned: input pixel
+    ``f * q + (f - 1) / 2`` (0-based) is the center of output pixel ``q``, so
+    ``CRPIX' = (CRPIX - 0.5) / f + 0.5`` and column ``j`` of the CD or PC
+    matrix is multiplied by ``f_j``. A WCS with SIP or lookup-table distortion
+    raises `ValueError`.
+
     This is ~ 20-30 to up to 10^5 times faster than astropy.nddata's
     block_reduce:
 
@@ -786,17 +878,33 @@ def bin_ccd(
     if all(factor == 1 for factor in header_factors):
         return ccd
 
-    binned_data = binning(
-        ccd.data,
-        factors=factors,
-        binfunc=binfunc,
-        trim_end=trim_end,
-    )
+    bin_kw = {"factors": factors, "trim_end": trim_end}
+    binned_data = binning(ccd.data, binfunc=binfunc, **bin_kw)
+    mask = None
+    if ccd.mask is not None:
+        mask = binning(np.asarray(ccd.mask, dtype=bool), binfunc=np.any, **bin_kw)
+    npix = int(np.prod(header_factors))
+    uncertainty = _bin_uncertainty(ccd.uncertainty, binfunc, npix, bin_kw)
+    wcs = None
+    if ccd.wcs is not None:
+        wcs = _bin_wcs(ccd.wcs, header_factors, binned_data.shape)
     if copy:
-        _ccd = _ccd_with_replaced_data(ccd, binned_data)
+        _ccd = CCDData(
+            binned_data,
+            unit=ccd.unit,
+            header=ccd.header.copy(),
+            mask=mask,
+            uncertainty=uncertainty,
+            wcs=wcs,
+        )
     else:
         _ccd = ccd
         _ccd.data = binned_data
+        _ccd.mask = mask
+        _ccd.uncertainty = uncertainty
+        _ccd.wcs = None
+        _ccd.wcs = wcs
+    _bin_wcs_header(_ccd.header, header_factors)
     if update_header:
         _ccd.header["BINFUNC"] = (binfunc.__name__, "The function used for binning.")
         _update_binning_header(_ccd.header, header_factors)
