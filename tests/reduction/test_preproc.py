@@ -29,6 +29,42 @@ def test_array_calibration_frames_and_zero_science_exposure():
     np.testing.assert_array_equal(master, [[1, 2], [3, 4]])
 
 
+@pytest.mark.parametrize(
+    "dtype, data, master, work_dtype",
+    [
+        (np.uint16, 5, 10, np.float32),
+        (np.int16, 30000, -30000, np.float32),
+        (np.int32, 2**31 - 1, -(2**31), np.float64),
+    ],
+)
+def test_integer_calibration_frames_do_not_wrap(dtype, data, master, work_dtype):
+    science = CCDData(np.full((2, 2), data, dtype=dtype), unit="adu")
+    frame = np.full((2, 2), master, dtype=dtype)
+    for result in (
+        imred.preproc.biascor(science, frame),
+        imred.preproc.darkcor(science, frame),
+        imred.preproc.frincor(science, frame),
+    ):
+        np.testing.assert_array_equal(result.data, data - master)
+        assert result.data.dtype == work_dtype
+    scaled = imred.preproc.frincor(science, frame, fringe_scale=2)
+    np.testing.assert_array_equal(scaled.data, data - 2 * master)
+    np.testing.assert_array_equal(science.data, data)
+
+
+def test_ccdred_integer_frames_do_not_wrap_and_float_frames_keep_dtype():
+    uint_science = CCDData(np.full((2, 2), 5, dtype=np.uint16), unit="adu")
+    mbias = CCDData(np.full((2, 2), 10, dtype=np.uint16), unit="adu")
+    reduced = imred.preproc.ccdred(uint_science, mbias=mbias)
+    np.testing.assert_array_equal(reduced.data, -5)
+
+    float_science = CCDData(np.full((2, 2), 5, dtype=np.float32), unit="adu")
+    frame = np.full((2, 2), 10, dtype=np.float32)
+    for func in (imred.preproc.biascor, imred.preproc.frincor):
+        assert func(float_science, frame).data.dtype == np.float32
+        assert func(uint_science, frame).data.dtype == np.float32
+
+
 class TestBiasCor:
     """Tests for `~imred.preproc.biascor` function."""
 

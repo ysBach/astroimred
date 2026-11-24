@@ -106,6 +106,13 @@ def biascor(
     `~astropy.nddata.CCDData`
         Bias-corrected CCD. When both master inputs are ``None``, this is an
         unchanged copy or the original object according to ``copy``.
+
+    Notes
+    -----
+    The subtraction runs in ``np.result_type(ccd, mbias, np.float32)``, so
+    integer frames do not wrap around. With ``copy=False`` the same `CCDData`
+    object is returned, but its data buffer is replaced when this changes the
+    dtype.
     """
     if mbias is None and mbiaspath is None:
         return ccd.copy() if copy else ccd
@@ -116,7 +123,8 @@ def biascor(
         mbias if mbias is not None else mbiaspath, name=mbiaspath, copy=False
     )
     # For BIAS, header information is not needed at all... I guess?
-    nccd.data = nccd.data - mbias
+    work_dtype = np.result_type(nccd.data.dtype, mbias.dtype, np.float32)
+    nccd.data = nccd.data.astype(work_dtype, copy=False) - mbias
     _addfrm(nccd, "BIAS", mbiasname)
     cmt2hdr(
         nccd.header,
@@ -172,6 +180,13 @@ def darkcor(
     `~astropy.nddata.CCDData`
         Dark-corrected CCD. When both master inputs are ``None``, this is an
         unchanged copy or the original object according to ``copy``.
+
+    Notes
+    -----
+    The subtraction runs in ``np.result_type(ccd, scaled mdark, np.float32)``,
+    so integer frames do not wrap around. With ``copy=False`` the same
+    `CCDData` object is returned, but its data buffer is replaced when this
+    changes the dtype.
     """
 
     if mdark is None and mdarkpath is None:
@@ -214,7 +229,8 @@ def darkcor(
             verbose=verbose >= 1,
             s=msg,
         )
-    nccd.data = nccd.data - mdark
+    work_dtype = np.result_type(nccd.data.dtype, mdark.dtype, np.float32)
+    nccd.data = nccd.data.astype(work_dtype, copy=False) - mdark
     _addfrm(nccd, "DARK", mdarkname)
     cmt2hdr(
         nccd.header,
@@ -376,6 +392,13 @@ def frincor(
     `~astropy.nddata.CCDData`
         Fringe-corrected CCD. When both fringe inputs are ``None``, this is an
         unchanged copy or the original object according to ``copy``.
+
+    Notes
+    -----
+    The image and the fringe are cast to ``np.result_type(ccd, mfrin,
+    np.float32)`` before scaling and subtraction, so integer frames do not
+    wrap around. With ``copy=False`` the same `CCDData` object is returned, but
+    its data buffer is replaced when this changes the dtype.
     """
     if mfrin is None and mfrinpath is None:
         return ccd.copy() if copy else ccd
@@ -412,17 +435,20 @@ def frincor(
     #                                                                ^^^^^^^^^^^^^^^^^^
     # Converting an ndarray to CCDData (or vice versa) is very quick, so just
     # force CCDData for the sake of simplicity.
+    work_dtype = np.result_type(nccd.data.dtype, mfrin.data.dtype, np.float32)
+    nccd.data = nccd.data.astype(work_dtype, copy=False)
+    fringe = mfrin.data.astype(work_dtype, copy=False)
 
     if fringe_scale is None:
-        nccd.data -= mfrin.data
+        nccd.data -= fringe
         infostr = _str(nccd, mfrinname)
     elif isinstance(fringe_scale, (int, float)):
-        nccd.data -= fringe_scale * mfrin.data
+        nccd.data -= fringe_scale * fringe
         infostr = _str(
             nccd, mfrinname, fun=type(fringe_scale).__name__, scal=fringe_scale
         )
     elif isinstance(fringe_scale, np.ndarray):
-        nccd.data -= fringe_scale * mfrin.data
+        nccd.data -= fringe_scale * fringe
         infostr = _str(nccd, mfrinname, fun=f"{type(fringe_scale).__name__}")
     elif isinstance(fringe_scale, str):
         if fringe_scale.lower() in ["exp", "exposure", "exptime"]:
@@ -431,7 +457,7 @@ def frincor(
             if exptime_frin is None:
                 exptime_frin = mfrin.header.get(exptime_key, 1)
             scale = exptime_data / exptime_frin
-            nccd.data -= scale * mfrin.data
+            nccd.data -= scale * fringe
             infostr = _str(nccd, mfrinname, fun="EXPTIME", scal=scale)
         else:
             raise ValueError(
@@ -448,7 +474,7 @@ def frincor(
             reg = None  # All
             sec = None
         scale = fringe_scale(ccd.data[reg] / mfrin.data[reg], **fringe_scale_kw)
-        nccd.data -= scale * mfrin.data
+        nccd.data -= scale * fringe
         infostr = _str(
             nccd,
             mfrinname,
