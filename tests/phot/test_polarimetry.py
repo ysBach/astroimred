@@ -9,6 +9,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from astroimred.phot.polarimetry import (
+    LinPolOE4,
     calc_pol,
     calc_pol_r,
     calc_qu_4set,
@@ -127,11 +128,30 @@ class TestCorrectEff:
         # 9% measured, 90% efficiency -> 10% true
         q, u = 9.0, 18.0  # percent
         q_eff, u_eff, dq_eff, du_eff = correct_eff(
-            q, u, p_eff=90.0, in_pct=True, out_pct=True
+            q, u, p_eff=0.9, in_pct=True, out_pct=True
         )
 
         assert_allclose(q_eff, 10.0, rtol=1e-10)
         assert_allclose(u_eff, 20.0, rtol=1e-10)
+
+
+def test_default_efficiency_is_independent_of_percent_mode():
+    o_000, o_450, o_225, o_675 = 1.02, 0.98, 1.01, 0.99
+    e_000, e_450, e_225, e_675 = 0.98, 1.02, 0.99, 1.01
+    beams = (o_000, o_450, o_225, o_675, e_000, e_450, e_225, e_675)
+    # q = (0.98 - 1.02) / 2 and u = (0.99 - 1.01) / 2 for these beam ratios.
+    pol = np.hypot(0.02, 0.01)
+    assert_allclose(calc_stokes(*beams)[0], pol, rtol=1e-12)
+    assert_allclose(calc_stokes(*beams, use_pct=True)[0], 100 * pol, rtol=1e-12)
+    assert_allclose(
+        correct_eff(1.0, 0.5, in_pct=True, out_pct=True)[:2], (1.0, 0.5), rtol=1e-12
+    )
+
+    obj = LinPolOE4(o_000, e_000, o_450, e_450, o_225, e_225, o_675, e_675)
+    obj.calc_pol()
+    assert_allclose(obj.pol, 100 * pol, rtol=1e-12)
+    obj.calc_pol(percent=False)
+    assert_allclose(obj.pol, pol, rtol=1e-12)
 
 
 # =============================================================================
@@ -535,22 +555,22 @@ class TestPolarimetryNumericalFixes:
         u_arr = np.array([3.0, 0.0])
         dq_arr = np.array([0.1, 0.2])
         du_arr = np.array([0.15, 0.25])
-        p_eff_pct = 90.0
-        dp_eff_pct = 2.0
+        p_eff = 0.9
+        dp_eff = 0.02
 
         q_out, u_out, dq_out, du_out = correct_eff(
             q_arr,
             u_arr,
             dq_arr,
             du_arr,
-            p_eff=p_eff_pct,
-            dp_eff=dp_eff_pct,
+            p_eff=p_eff,
+            dp_eff=dp_eff,
             in_pct=True,
             out_pct=True,
         )
-        exp_dq0 = 0.1 / (p_eff_pct / 100.0)
+        exp_dq0 = 0.1 / p_eff
         assert_allclose(dq_out[0], exp_dq0, rtol=1e-10)
-        exp_du1 = 0.25 / (p_eff_pct / 100.0)
+        exp_du1 = 0.25 / p_eff
         assert_allclose(du_out[1], exp_du1, rtol=1e-10)
 
         # Negative p_eff must produce non-negative errors

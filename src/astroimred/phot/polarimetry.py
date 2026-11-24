@@ -70,7 +70,9 @@ def calc_stokes(
         The o-ray or e-ray intensity errors of 0, 22.5, 45, 67.5 degree HWP angles.
         Default is ``0``.
     p_eff, dp_eff : float, optional
-        The polarimetric efficiency and its error.
+        The polarimetric efficiency (measured polarization divided by true
+        polarization) and its error, as fractions. They are not scaled by
+        `use_pct`.
         Default is ``1`` for ``p_eff`` and ``0`` for ``dp_eff``.
     rot_q, rot_u : float, ndarray, optional
         The instrumental rotation angle of the polarimetric efficiency.
@@ -96,9 +98,8 @@ def calc_stokes(
         Default is `True`.
     use_pct, use_deg : bool, optional
         Whether to return percentage/degrees or natural unit. If `True`,
-        `p_eff`, `dp_eff`, `q_off`, `u_off`, `dq_off`, `du_off` must be in
-        percentage and `rot_q`, `rot_u`, `pa_off`, `dpa_off`, `pa_obs` must be
-        in degrees.
+        `q_off`, `u_off`, `dq_off`, `du_off` must be in percentage and
+        `rot_q`, `rot_u`, `pa_off`, `dpa_off`, `pa_obs` must be in degrees.
         Default is `False`.
     eminuso : bool, optional
         Whether the q or u values are calculated in the way that "e-ray minus
@@ -288,7 +289,9 @@ def correct_eff(
         The q, u errors from the polarimetry.
         Default is ``0``.
     p_eff, dp_eff : float, optional
-        The polarimetric efficiency and its error.
+        The polarimetric efficiency (measured polarization divided by true
+        polarization) and its error, as fractions. They are not scaled by
+        `in_pct`.
         Default is ``1`` for `p_eff` and ``0`` for `dp_eff`.
     in_pct : bool, optional
         If `True`, the input will be in percentage.
@@ -304,8 +307,8 @@ def correct_eff(
         errors. The unit can be natural (if `out_pct` is `False`) or percentage
         (if `out_pct` is `True`).
     """
-    q, dq, u, du, p_eff, dp_eff = percent_scale(
-        q, dq, u, du, p_eff, dp_eff, input_percent=in_pct, output_percent=False
+    q, dq, u, du = percent_scale(
+        q, dq, u, du, input_percent=in_pct, output_percent=False
     )
 
     q_eff = q / p_eff
@@ -815,8 +818,9 @@ class LinPolOE4(PolObjMixin):
         Parameters
         ----------
         p_eff, dp_eff : float, optional
-            The polarization efficiency and its error. Defaults to ``1``
-            and ``0``.
+            The polarization efficiency (measured polarization divided by
+            true polarization) and its error, as fractions. They are not
+            scaled by `percent`. Defaults to ``1`` and ``0``.
         q_inst, u_inst, dq_inst, du_inst : float, optional
             The instrumental q (Stokes Q/I) and u (Stokes U/I) values
             and their errors. All defaults to ``0``.
@@ -834,9 +838,8 @@ class LinPolOE4(PolObjMixin):
             The instrumental polarization rotation angle theta and its
             error.
         percent : bool, optional
-            Whether ``p_eff``, ``dp_eff``, ``q_inst``, ``dq_inst``,
-            ``u_inst``, ``du_inst`` are in percent unit. Defaults to
-            `True`.
+            Whether ``q_inst``, ``dq_inst``, ``u_inst``, ``du_inst`` are
+            in percent unit. Defaults to `True`.
         degree : bool, optional
             Whether ``rot_instq``, ``rot_instu``, ``theta_inst``,
             ``dtheta_inst`` are in degree unit. Otherwise it must be in
@@ -844,9 +847,6 @@ class LinPolOE4(PolObjMixin):
         """
 
         if percent:
-            # polarization efficiency
-            p_eff = p_eff / 100
-            dp_eff = dp_eff / 100
             # instrumental polarization
             q_inst = q_inst / 100
             u_inst = u_inst / 100
