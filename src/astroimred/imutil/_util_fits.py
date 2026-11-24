@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import product
 from math import prod
 from pathlib import Path
 from typing import Any
@@ -605,31 +606,48 @@ def extract_stack_metadata(
                     + "though they can have different sizes."
                 )
 
-            # Update offsets if WCS or Physical should be used
-            if use_wcs:
-                # Code if using WCS, which may be much slower (but accurate?)
-                # Find the center's pixel position in w_ref, in nearest integer value.
-                offsets[i,] = calc_offset_wcs(
-                    WCS(hdr),
-                    w_ref,
-                    intify_offset=True,
-                    loc_target="center",
-                    loc_reference="center",
-                    order_xyz=False,
-                )
-                # For IRAF-like calculation, use
-                #   offsets[i, ] = [hdr[f'CRPIX{i}'] for i in range(ndim, 0, -1)]
-            elif use_phy:
-                offsets[i,] = calc_offset_physical(
-                    hdr, None, intify_offset=True, order_xyz=False, ignore_ltm=True
-                )
-
             # NOTE: the indexing in python is [z, y, x] order!!
             raw_shape = (
                 item.data.shape
                 if isinstance(item, CCDData)
                 else tuple(int(hdr[f"NAXIS{j}"]) for j in range(ndim, 0, -1))
             )
+
+            # Update offsets if WCS or Physical should be used
+            if use_wcs:
+                # The offset is W_ref^-1(W_i(p)) - p with the same pixel p of image
+                # i in both terms. It is one integer shift only for a translation.
+                w_i = WCS(hdr)
+                center = [(n - 1) / 2 for n in raw_shape[::-1]]
+                offsets[i,] = calc_offset_wcs(
+                    w_i,
+                    w_ref,
+                    loc_target=center,
+                    loc_reference=center,
+                    order_xyz=False,
+                    intify_offset=True,
+                )
+                for corner in product(*[(0, n - 1) for n in raw_shape[::-1]]):
+                    corner_offset = calc_offset_wcs(
+                        w_i,
+                        w_ref,
+                        loc_target=corner,
+                        loc_reference=corner,
+                        order_xyz=False,
+                        intify_offset=True,
+                    )
+                    if np.any(corner_offset != offsets[i]):
+                        raise ValueError(
+                            f"WCS offset of input {i} is {corner_offset} at pixel "
+                            f"{corner} (xyz order) but {offsets[i]} at its center. "
+                            "offsets='wcs' supports only a translation between "
+                            "images; reproject rotated or rescaled images first."
+                        )
+            elif use_phy:
+                offsets[i,] = calc_offset_physical(
+                    hdr, None, intify_offset=True, order_xyz=False, ignore_ltm=True
+                )
+
             raw_shapes[i,] = raw_shape
             shapes[i,] = _trimmed_shape(raw_shape, trimsec)
         else:

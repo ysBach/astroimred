@@ -332,7 +332,12 @@ offsets : `str` or (n, m)-d array
     the images (if ``m=3``, offsets in x, y, z, ... order, not pythonic order), and it is directly
     regarded as the **raw offsets**. If ``str``, the raw offsets are obtained by the followings:
 
-        - ``CRPIX`` values in the header if ``"wcs"|"world"``
+        - ``"wcs"|"world"``: ``W_ref^-1(W_i(p)) - p``, rounded to integers. ``W_i`` and
+          ``W_ref`` map 0-based pixels of image ``i`` and of the first image to the sky, and
+          ``p`` is the 0-based center of image ``i``, ``((NAXIS1 - 1)/2, (NAXIS2 - 1)/2, ...)``.
+          One integer shift registers two images only for a pure translation. A `ValueError`
+          is raised when the offsets at the corners of image ``i`` do not round to the
+          offset at its center (rotation, scale change, or distortion).
         - ``LTV`` values in the header if ``"physical"|"phys"|"phy"``
 
     .. warning::
@@ -340,8 +345,8 @@ offsets : `str` or (n, m)-d array
         offsets. Currently, only the cases when LTMi_j is 0 or 1 can be managed. Otherwise, we
         need scaling and it is not supported now.
 
-    For both wcs or physical cases, the raw offsets for *each* frame is nothing but an ``m``-D `tuple`
-    consists of ``offset_raw[i] = CRPIX{m-i}`` or ``LTV{m-i}[_{m-i}]``. The reason to subtract ``i`` is
+    For the physical case, the raw offsets for *each* frame is nothing but an ``m``-D `tuple`
+    consists of ``offset_raw[i] = LTV{m-i}[_{m-i}]``. The reason to subtract ``i`` is
     because python has ``z, y, x`` order of indexing while `~astropy.wcs.WCS` information is in ``x, y, z`` order. If
     it is a ``j``-th image, ``offsets[j, :] = offset_raw``, and `offsets` has shape of ``(n, m)``.
 

@@ -581,6 +581,34 @@ class TestImCombine:
         _assert_imcombine_full(result, expected)
         assert result["comb"].header["OFFSTMOD"] == "WCS"
 
+    def test_wcs_offsets_use_the_same_pixel_for_unequal_shapes(self):
+        """Identical WCS and unequal shapes must give zero offset, not a shape shift."""
+        images = []
+        for shape in [(5, 5), (5, 9)]:
+            data = np.zeros(shape)
+            data[2, 3] = 10.0
+            hdr = _wcs_header_for_offset((0, 0), shape)
+            images.append(CCDData(data, unit="adu", header=hdr))
+
+        result = imcombine(images, offsets="wcs", combine="average")
+        assert result.data.shape == (5, 9)
+        np.testing.assert_array_equal(np.argwhere(result.data > 1), [[2, 3]])
+        assert result.data[2, 3] == 10.0
+
+    def test_wcs_offsets_raise_for_rotated_images(self):
+        """A rotation cannot be registered by one integer shift."""
+        shape = (101, 101)
+        images = []
+        for angle in (0.0, 5.0):
+            hdr = _wcs_header_for_offset((0, 0), shape)
+            theta = np.deg2rad(angle)
+            hdr["PC1_1"], hdr["PC1_2"] = np.cos(theta), -np.sin(theta)
+            hdr["PC2_1"], hdr["PC2_2"] = np.sin(theta), np.cos(theta)
+            images.append(CCDData(np.zeros(shape), unit="adu", header=hdr))
+
+        with pytest.raises(ValueError, match="only a translation"):
+            imcombine(images, offsets="wcs", combine="average")
+
     def test_physical_offsets_lmedian_aux_analytical(self, tmp_path):
         """LTV/LTM physical offsets should match direct lower-median math."""
         yy, xx = np.mgrid[:4, :5]
