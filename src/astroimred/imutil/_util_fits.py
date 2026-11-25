@@ -628,22 +628,34 @@ def extract_stack_metadata(
                     order_xyz=False,
                     intify_offset=True,
                 )
-                for corner in product(*[(0, n - 1) for n in raw_shape[::-1]]):
-                    corner_offset = calc_offset_wcs(
-                        w_i,
-                        w_ref,
-                        loc_target=corner,
-                        loc_reference=corner,
-                        order_xyz=False,
-                        intify_offset=True,
-                    )
-                    if np.any(corner_offset != offsets[i]):
-                        raise ValueError(
-                            f"WCS offset of input {i} is {corner_offset} at pixel "
-                            f"{corner} (xyz order) but {offsets[i]} at its center. "
-                            "offsets='wcs' supports only a translation between "
-                            "images; reproject rotated or rescaled images first."
+                corners = list(product(*[(0, n - 1) for n in raw_shape[::-1]]))
+                corner_offsets = np.array(
+                    [
+                        calc_offset_wcs(
+                            w_i,
+                            w_ref,
+                            loc_target=corner,
+                            loc_reference=corner,
+                            order_xyz=False,
                         )
+                        for corner in corners
+                    ]
+                )
+                # The integer shift registers every pixel within 0.5 px only if
+                # all corner offsets round to it.
+                if np.any(np.around(corner_offsets) != offsets[i]):
+                    residuals = np.max(np.abs(corner_offsets - offsets[i]), axis=1)
+                    k = int(np.argmax(residuals))
+                    logger.warning(
+                        "Input %d: the WCS offset at its corners differs from the "
+                        "applied integer offset by up to %.3f px (pixel %s, 0-based "
+                        "xyz order), more than the 0.5 px rounding limit. "
+                        "offsets='wcs' registers only a translation; reproject "
+                        "rotated or rescaled images for exact registration.",
+                        i,
+                        residuals[k],
+                        corners[k],
+                    )
             elif use_phy:
                 offsets[i,] = calc_offset_physical(
                     hdr, None, intify_offset=True, order_xyz=False, ignore_ltm=True

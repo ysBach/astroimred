@@ -1,4 +1,5 @@
 import inspect
+import re
 import warnings
 
 import imcombiners as imc
@@ -596,19 +597,27 @@ class TestImCombine:
         np.testing.assert_array_equal(np.argwhere(result.data > 1), [[2, 3]])
         assert result.data[2, 3] == 10.0
 
-    def test_wcs_offsets_raise_for_rotated_images(self):
-        """A rotation cannot be registered by one integer shift."""
+    def test_wcs_offsets_warn_for_rotated_images(self, caplog):
+        """A rotation is combined with a warning that states the corner residual."""
         shape = (101, 101)
+        theta = np.deg2rad(5.0)
         images = []
-        for angle in (0.0, 5.0):
+        for angle in (0.0, theta):
             hdr = _wcs_header_for_offset((0, 0), shape)
-            theta = np.deg2rad(angle)
-            hdr["PC1_1"], hdr["PC1_2"] = np.cos(theta), -np.sin(theta)
-            hdr["PC2_1"], hdr["PC2_2"] = np.sin(theta), np.cos(theta)
-            images.append(CCDData(np.zeros(shape), unit="adu", header=hdr))
+            hdr["CRPIX1"], hdr["CRPIX2"] = 51.0, 51.0
+            hdr["PC1_1"], hdr["PC1_2"] = np.cos(angle), -np.sin(angle)
+            hdr["PC2_1"], hdr["PC2_2"] = np.sin(angle), np.cos(angle)
+            images.append(CCDData(np.ones(shape), unit="adu", header=hdr))
 
-        with pytest.raises(ValueError, match="only a translation"):
-            imcombine(images, offsets="wcs", combine="average")
+        with caplog.at_level("WARNING", logger="astroimred"):
+            result = imcombine(images, offsets="wcs", combine="average")
+
+        assert result.data.shape == shape
+        # Rotation about the center: offset 0 at the center, and (R - I) @ (50, 50)
+        # at a corner, whose largest component is 50 * (sin + 1 - cos).
+        residual = float(re.search(r"up to ([0-9.]+) px", caplog.text).group(1))
+        expected = 50 * (np.sin(theta) + 1 - np.cos(theta))
+        assert residual == pytest.approx(expected, abs=1e-3)
 
     def test_trimsec_shifts_crpix_and_ltv(self):
         """Output WCS must equal the input WCS sliced by the trim section."""

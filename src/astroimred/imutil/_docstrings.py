@@ -335,9 +335,10 @@ offsets : `str` or (n, m)-d array
         - ``"wcs"|"world"``: ``W_ref^-1(W_i(p)) - p``, rounded to integers. ``W_i`` and
           ``W_ref`` map 0-based pixels of image ``i`` and of the first image to the sky, and
           ``p`` is the 0-based center of image ``i``, ``((NAXIS1 - 1)/2, (NAXIS2 - 1)/2, ...)``.
-          One integer shift registers two images only for a pure translation. A `ValueError`
-          is raised when the offsets at the corners of image ``i`` do not round to the
-          offset at its center (rotation, scale change, or distortion).
+          One integer shift registers two images only for a pure translation. A warning is
+          logged when the offsets at the corners of image ``i`` do not round to the offset
+          at its center (rotation, scale change, or distortion). It states the largest
+          difference, in pixels, between a corner offset and the applied integer offset.
         - ``LTV`` values in the header if ``"physical"|"phys"|"phy"``
 
     .. warning::
