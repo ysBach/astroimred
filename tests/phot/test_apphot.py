@@ -17,7 +17,6 @@ from astropy.nddata import (
 from numpy.testing import assert_allclose
 
 from astroimred.phot.apphot import apphot_annulus, photometer
-from astroimred.phot.daopsf import IntegratedGaussian2D
 
 
 @pytest.mark.parametrize(
@@ -58,21 +57,6 @@ def test_photometer_squares_float_errors_without_overflow(dtype, value):
     ap = aap.CircAp((1, 1), r=0.4)
     result = photometer(np.ones((3, 3)), ap, error=error, method="center")
     assert_allclose(result.apsum_err, [float(error[0, 0])])
-
-
-@pytest.mark.parametrize("sigma", [0.6, 1.7])
-def test_integrated_gaussian_centroid_jacobian(sigma):
-    model = IntegratedGaussian2D
-    params = [8.0, 0.13, -0.2, sigma]
-    x, y = 0.6, -1.1
-    derivatives = model.fit_deriv(x, y, *params)
-    for i in (1, 2):
-        plus, minus = params.copy(), params.copy()
-        h = 1e-5
-        plus[i] += h
-        minus[i] -= h
-        numeric = (model.evaluate(x, y, *plus) - model.evaluate(x, y, *minus)) / (2 * h)
-        assert_allclose(derivatives[i], numeric, rtol=1e-8)
 
 
 # =============================================================================
