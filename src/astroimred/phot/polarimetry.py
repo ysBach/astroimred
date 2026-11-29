@@ -606,6 +606,12 @@ def calc_pol_r(
         output_degree=False,
     )
     thr = thp + suntargetpa
+    # if np.array(thr).size == 1:
+    #     thr += np.pi/2 if thr < 0 else 0
+    #     thr -= np.pi/2 if thr > np.pi else 0
+    # else:
+    #     thr[thr < 0] += np.pi/2
+    #     thr[thr > np.pi] -= np.pi/2
     cos2r = np.cos(2 * thr)
     sin2r = np.sin(2 * thr)
     polr = pol * cos2r
