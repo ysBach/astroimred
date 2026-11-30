@@ -2,6 +2,10 @@
 
 Manage and manipulate [FITS](https://en.wikipedia.org/wiki/FITS) images.
 
+<p align="center">
+  <img src="docs/quarto/assets/logo.png" alt="astroimred logo" width="170">
+</p>
+
 [Documentation](https://ysbach.github.io/astroimred/) ·
 [Build and update the docs](docs/README.md)
 

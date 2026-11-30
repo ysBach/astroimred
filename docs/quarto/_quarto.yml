@@ -30,8 +30,11 @@ website:
   repo-url: https://github.com/ysBach/astroimred
   repo-actions: [issue]
   description: FITS image reduction, file management, and aperture photometry in Python.
+  favicon: assets/logo.png
   search: true
   navbar:
+    logo: assets/logo.png
+    logo-alt: astroimred logo
     left:
       - href: index.qmd
         text: Home

@@ -3,6 +3,8 @@ title: astroimred
 subtitle: Read FITS files, combine exposures, and measure sources.
 ---
 
+![](assets/logo.png){fig-alt="astroimred logo" width=170px fig-align="center"}
+
 Start with the [FITS quickstart](quickstart.qmd), then follow the
 [reduction learning path](tutorials/index.qmd). The examples start with
 synthetic images before introducing observation files.
