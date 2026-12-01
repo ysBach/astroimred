@@ -141,7 +141,7 @@ requires-dist = [
     { name = "photutils", marker = "extra == 'full'", specifier = ">=2.0,<4.0" },
     { name = "photutils", marker = "extra == 'phot'", specifier = ">=2.0,<4.0" },
     { name = "pyarrow", specifier = ">=14" },
-    { name = "reducers", specifier = ">=0.4.0" },
+    { name = "reducers", specifier = ">=0.5.0" },
     { name = "scipy", marker = "extra == 'full'", specifier = ">=1.9.2" },
     { name = "scipy", marker = "extra == 'phot'", specifier = ">=1.9.2" },
     { name = "scipy", marker = "extra == 'reduction'", specifier = ">=1.9.2" },
@@ -1720,18 +1720,18 @@ wheels = [
 
 [[package]]
 name = "reducers"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/3f/78323521dec1baafe11f608f0ab6a542e5239dcd2fa59f162d502051f7dc/reducers-0.4.0.tar.gz", hash = "sha256:d2ed0dbb5522f48f58f5833b9e1b41b945ac03ae4523bf3bd98a453a0dcf05a0", size = 79362, upload-time = "2026-09-08T04:35:59.885Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/60/4f/3649544daff97a2a027413627473463d12ee1232305502e8490a16251ada/reducers-0.5.0.tar.gz", hash = "sha256:4a99d126678c417e2cc91c25cb756fc6f1dc13971c8e91de2ca24b674325e685", size = 294315, upload-time = "2026-12-01T07:29:49.819Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/ec/b6071ef94af9bd77618bd9b4c49ba23ceeff233510c9ff0ff5b4bb5fe356/reducers-0.4.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:4252c49ee1286fa18a7e48ff3c219f33c52187e8c7623b08fd72eb7fc76241fb", size = 1768292, upload-time = "2026-09-08T04:35:52.652Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/d5/d610d7e6b4807ac63f636785b5e6ff22f44e7634d6c875e917aa751de63e/reducers-0.4.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:9f25b0dc92b55b609a2cf68375fa5431c31e51a95f006e9550722dec7bcbe25c", size = 1651272, upload-time = "2026-09-08T04:35:54.139Z" },
-    { url = "https://files.pythonhosted.org/packages/08/95/b65b81052a2b3da7137361e61d5b8d794a1e36be279f9cb825ae3cd4ee3c/reducers-0.4.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:14e79894912536ef551f0958a046b95b366851526cdb41e1f2b5b322b464110e", size = 1696583, upload-time = "2026-09-08T04:35:55.614Z" },
-    { url = "https://files.pythonhosted.org/packages/75/80/3aac1a543f79b61ca4c92545b9ff4936fae05b807a088f3e5c265f88be77/reducers-0.4.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:eb724f3a961ec3745fa47283e54882060ace45d0da36eadb7bd4b69126ecc7f7", size = 1848155, upload-time = "2026-09-08T04:35:56.954Z" },
-    { url = "https://files.pythonhosted.org/packages/c8/16/54495ac916ee5506bca14907a716aed65d23d78ea3f62859030f39bfb586/reducers-0.4.0-cp310-abi3-win_amd64.whl", hash = "sha256:e7fd3811a5b63d42e6eaad425a72d7b2f691185f0f4d615f6bc498ac85e4de5f", size = 2026970, upload-time = "2026-09-08T04:35:58.494Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/de/9e7c7d41ff1ed0d249a03b6ba1771904659a2d54a8cc2dea0ab4dbe6d2e9/reducers-0.5.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:c4cf86f5d9b3efbe57768c50e133941fe63fb6384a666802afaebb86e4bb3411", size = 2288238, upload-time = "2026-12-01T07:29:43.479Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/a2/eca43f5fecf1cdd51a6cdc02696b651cbb64efc5efd1af07f04011daec94/reducers-0.5.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:5461776f38fdb20f2c2feac86f306fff0e85d0e07e24ede49f714364cb90175a", size = 2184618, upload-time = "2026-12-01T07:29:44.761Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/6a/1b4d7028e0357de7dee87c51c83da58ee1abfbbaf94f3a9ec10dba4c908c/reducers-0.5.0-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:5ee46e25dc9cea1fb3122b2e9ef83af2bc0dca62c0db92d576a9a0771619939b", size = 2253867, upload-time = "2026-12-01T07:29:45.938Z" },
+    { url = "https://files.pythonhosted.org/packages/66/04/b234c274f00b57c6ac5aa5fd8940f0a3a90fa158e71ecacd9e837aa565db/reducers-0.5.0-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:0a67d7f8c1c3cb62bb135e36fb0ca1bfa0bea5318783e44d57b5619d6f41cd93", size = 2391469, upload-time = "2026-12-01T07:29:47.317Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/a6/f0453058accc9fb85fa475cc5a8b31fc04dc858fcf5a04d817b7bb1fe10d/reducers-0.5.0-cp310-abi3-win_amd64.whl", hash = "sha256:cf011fa59a5862c32fb35eb869169c73d8ab20dc51cb02cfeb98afcb4fe9239a", size = 2811656, upload-time = "2026-12-01T07:29:48.721Z" },
 ]
 
 [[package]]

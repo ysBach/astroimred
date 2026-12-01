@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Require reducers 0.5.0 or later. Its percentiles, used by `imutil.give_stats`,
+  `quantile_lh`, and `quantile_sigma`, are exact at whole ranks.
+
 ## 0.4.1 - 2026-11-12
 
 Includes every 0.4.0 change and the comet enhancement work. Module names are relative to `astroimred`.
