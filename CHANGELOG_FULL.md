@@ -2,10 +2,70 @@
 
 This file keeps every detail. The short summary is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased
+## 0.5.0 - 2026-12-02
 
-- Require reducers 0.5.0 or later. Its percentiles, used by `imutil.give_stats`,
-  `quantile_lh`, and `quantile_sigma`, are exact at whole ranks.
+Module names are relative to `astroimred`.
+
+### Breaking changes
+
+- `phot.apphot_annulus`: a `Quantity` `error` (or a `CCDData` error map) is converted to
+  the image unit. Before, the unit was dropped: `error=2*u.electron` was used as 2 ADU.
+  For an ndarray image the unit is `adu`, so an error in electrons now raises
+  `UnitConversionError`. Convert with the gain first.
+- `phot.polarimetry`: `calc_stokes`, `correct_eff` and `LinPolOE4` take the polarimetric
+  efficiency `p_eff` and its error `dp_eff` (measured polarization divided by true
+  polarization) as fractions. Before, percent mode divided them by 100.
+- `imutil.bin_ccd`: a WCS with SIP or lookup-table distortion raises `ValueError`,
+  because the binning rule for the WCS does not apply to it.
+- Require `reducers>=0.5.0`. Its percentiles, used by `imutil.give_stats`, `quantile_lh`
+  and `quantile_sigma`, are exact at whole ranks.
+
+### Changed
+
+- `reduction.crrej` replaces the 5x5 and 7x7 median filters of astroscrappy with
+  `reducers.ndfilters.median_filter(method="sortnet")`. Masks and cleaned values do not
+  change. With `sepmed=False`, one 1152 x 9232 KMTNet image took 1.5 s in place of
+  30.4 s (4 iterations, Apple M4 Pro). Inputs with NaN use the native filters. The
+  replacement also applies to direct `detect_cosmics` calls after `astroimred.reduction`
+  is imported. A probe run at import keeps the native filters if astroscrappy does not
+  call the replaced names.
+
+### Fixed
+
+#### `phot`
+
+- `photometer`: error maps are squared in `np.result_type(err.dtype, np.float64)`.
+  Integer maps no longer overflow.
+- `apphot_annulus`: a CCD uncertainty of `VarianceUncertainty` or `InverseVariance` type
+  is converted to a standard deviation, and to the image unit when its unit differs.
+  A `CCDData` error map is accepted again.
+- `calc_pol_r`: `dpolr` uses `dthr`, the error of the rotated angle, which includes the
+  sun-target position-angle error. Before, it used `dthp` only. The lower bound `dpol`
+  broadcasts with `np.maximum`.
+- `IntegratedGaussian2D.fit_deriv`: no change in results. A `FIXME` note states the
+  wrong centroid factor. The docstring describes the real parameters.
+
+#### `reduction`
+
+- `biascor`, `darkcor`, `frincor`: the subtraction runs in
+  `np.result_type(ccd, master, np.float32)`, so integer frames do not wrap around.
+- `biascor`, `darkcor`, `flatcor`, `frincor`: array masters (not only `CCDData` or paths)
+  and an explicit exposure time of 0 are accepted. `flatcor` no longer changes the
+  master flat in place.
+
+#### `imutil`
+
+- `imcombine` with `offsets="wcs"`: the offset of image `i` is
+  `W_ref^-1(W_i(p)) - p` at the center pixel `p`, rounded to integers (`W_i`, `W_ref`:
+  pixel-to-sky maps of image `i` and of the first image). A warning gives the largest
+  corner residual when the corners do not round to the same shift (rotation, scale
+  change or distortion).
+- `imcombine`: every `CRPIXja` (primary and alternate WCS) and `LTVj` of the output is
+  shifted by `o_0 - t` (`o_0`: offset of the first input, `t`: trim start), in every
+  offset mode.
+- `bin_ccd`: the WCS is rebinned (`CRPIX' = (CRPIX - 0.5) / f + 0.5`, CD or PC times
+  `f`). A binned pixel is masked when any input pixel is masked. The uncertainty is
+  propagated for `np.sum` and `np.mean`. Other functions drop it with a warning.
 
 ## 0.4.1 - 2026-11-12
 

@@ -2,16 +2,32 @@
 
 For details, examples and migration notes, see [CHANGELOG_FULL.md](https://github.com/ysBach/astroimred/blob/main/CHANGELOG_FULL.md).
 
-## Unreleased
+## 0.5.0 - 2026-12-02
 
-- Require reducers 0.5.0 or later. Its percentiles, used by `imutil.give_stats`,
-  `quantile_lh`, and `quantile_sigma`, are exact at whole ranks.
-- `reduction.crrej` now replaces the 5x5 and 7x7 median filters of
-  astroscrappy with exact reducers filters. Masks and cleaned values do not
-  change. With `sepmed=False`, one 1152 x 9232 KMTNet image took 1.5 s in
-  place of 30.4 s (4 iterations, Apple M4 Pro). Inputs with NaN use the
-  native filters. The change also applies to direct `detect_cosmics` calls
-  after `astroimred.reduction` is imported.
+### Breaking
+
+- `phot.apphot_annulus`: a `Quantity` error is converted to the image unit. A unit that
+  does not convert (for example electrons for an ADU image) raises `UnitConversionError`.
+- `phot.polarimetry`: `calc_stokes`, `correct_eff` and `LinPolOE4` take `p_eff` and
+  `dp_eff` as fractions, also in percent mode.
+- `imutil.bin_ccd` raises `ValueError` for a WCS with SIP or lookup-table distortion.
+- Require `reducers>=0.5.0`.
+
+### Changed
+
+- `reduction.crrej` is about 20 times faster with `sepmed=False`. Masks and cleaned
+  values do not change.
+
+### Fixed
+
+- `phot.photometer` squares error maps in at least float64. `phot.apphot_annulus` converts
+  variance and inverse-variance uncertainties to standard deviations.
+- `phot.calc_pol_r`: `dpolr` includes the sun-target position-angle error.
+- `reduction` calibration steps subtract integer frames without wrap-around. They accept
+  array masters and a zero exposure time.
+- `imutil.imcombine`: `offsets="wcs"` compares the same pixel in both images. Output
+  `CRPIX` and `LTV` follow the trim section and the offsets.
+- `imutil.bin_ccd` rebins the WCS, the mask and the uncertainty.
 
 ## 0.4.1 - 2026-11-12
 
