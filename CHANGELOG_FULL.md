@@ -39,9 +39,10 @@ Module names are relative to `astroimred`.
 - `apphot_annulus`: a CCD uncertainty of `VarianceUncertainty` or `InverseVariance` type
   is converted to a standard deviation, and to the image unit when its unit differs.
   A `CCDData` error map is accepted again.
-- `calc_pol_r`: `dpolr` uses `dthr`, the error of the rotated angle, which includes the
-  sun-target position-angle error. Before, it used `dthp` only. The lower bound `dpol`
-  broadcasts with `np.maximum`.
+- `calc_pol_r`: an array `pol` with the default scalar `dpol` raised an error. The lower
+  bound now uses `np.maximum`. `dpolr` uses `dthr`, the error of the rotated angle
+  (`dthp` and `dsuntargetpa` in quadrature). Before, it used `dthp`. With
+  `dsuntargetpa=0` (the default and the normal case), results do not change.
 - `IntegratedGaussian2D.fit_deriv`: no change in results. A `FIXME` note states the
   wrong centroid factor. The docstring describes the real parameters.
 

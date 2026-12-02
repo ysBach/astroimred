@@ -22,7 +22,8 @@ For details, examples and migration notes, see [CHANGELOG_FULL.md](https://githu
 
 - `phot.photometer` squares error maps in at least float64. `phot.apphot_annulus` converts
   variance and inverse-variance uncertainties to standard deviations.
-- `phot.calc_pol_r`: `dpolr` includes the sun-target position-angle error.
+- `phot.calc_pol_r`: an array `pol` with a scalar `dpol` no longer raises. `dpolr` uses
+  `dthr`. With `dsuntargetpa=0` (the default), results do not change.
 - `reduction` calibration steps subtract integer frames without wrap-around. They accept
   array masters and a zero exposure time.
 - `imutil.imcombine`: `offsets="wcs"` compares the same pixel in both images. Output
