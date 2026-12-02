@@ -1,8 +1,10 @@
 """Cosmic-ray rejection helpers."""
 
 import astroscrappy
+import astroscrappy.astroscrappy as _scrappy
 import numpy as np
 import reducers.lowlevel as rdl
+import reducers.ndfilters as rdf
 from astro_ndslice import is_list_like, listify, slicefy
 from astropy import units as u
 from astropy.nddata import CCDData
@@ -28,6 +30,65 @@ __all__ = [
     "medfilt_bpm",
 ]
 
+
+def _reducers_medfilt(size: int, native):
+    """Return an exact replacement for astroscrappy's ``medfilt{size}``.
+
+    astroscrappy leaves a ``size // 2`` pixel border unfiltered and copies the
+    input there. Arrays with NaN go to the native filter: its NaN results
+    depend on the selection order, while reducers returns NaN for any window
+    that contains NaN.
+    """
+    radius = size // 2
+
+    def medfilt(data: np.ndarray) -> np.ndarray:
+        if np.isnan(data).any():
+            return native(data)
+        out = rdf.median_filter(data, size=size, method="sortnet")
+        out[:radius] = data[:radius]
+        out[-radius:] = data[-radius:]
+        out[:, :radius] = data[:, :radius]
+        out[:, -radius:] = data[:, -radius:]
+        return out
+
+    return medfilt
+
+
+def _use_reducers_medfilt() -> bool:
+    """Replace astroscrappy's 5x5 and 7x7 median filters with reducers.
+
+    `detect_cosmics` looks up ``medfilt5`` and ``medfilt7`` as module
+    globals at each call, so the replacement also applies to direct
+    `detect_cosmics` calls in this process. The 3x3 filter stays native
+    because it is faster. A probe run checks that `detect_cosmics` calls
+    both names. If not, the native filters stay.
+    """
+    native = {size: getattr(_scrappy, f"medfilt{size}") for size in (5, 7)}
+    called = set()
+
+    def probe(size):
+        def medfilt(data):
+            called.add(size)
+            return native[size](data)
+
+        return medfilt
+
+    for size in native:
+        setattr(_scrappy, f"medfilt{size}", probe(size))
+    try:
+        detect_cosmics(np.ones((16, 16), dtype=np.float32), niter=1, sepmed=False)
+    finally:
+        for size, func in native.items():
+            setattr(_scrappy, f"medfilt{size}", func)
+    if called != set(native):
+        logger.debug("astroscrappy does not call medfilt5/medfilt7 as globals")
+        return False
+    for size, func in native.items():
+        setattr(_scrappy, f"medfilt{size}", _reducers_medfilt(size, func))
+    return True
+
+
+_use_reducers_medfilt()
 
 ASTROSCRAPPY_DIVFACTOR = detect_cosmics(np.ones((3, 3)), gain=1.0, niter=0)[1][0, 0]
 # astroscrappy used to return the data in e- unit, but suddenly changed around
@@ -404,6 +465,11 @@ def crrej(
     Fine-structure parameters are mapped through `fs`, `psffwhm`, `psfsize`,
     `psfk`, and `psfbeta`. Detector-specific parameters are `gain` and
     `rdnoise`.
+
+    Importing this module replaces the 5x5 and 7x7 median filters of
+    `astroscrappy` with ``reducers.ndfilters.median_filter`` for the whole
+    process. The masks and cleaned values are identical, but ``sepmed=False``
+    runs much faster. Inputs that contain NaN use the native filters.
 
     (Note from `astroscrappy`)
     For best results on spectra, we recommend that you include an estimate of

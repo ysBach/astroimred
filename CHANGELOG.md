@@ -4,6 +4,12 @@
 
 - Require reducers 0.5.0 or later. Its percentiles, used by `imutil.give_stats`,
   `quantile_lh`, and `quantile_sigma`, are exact at whole ranks.
+- `reduction.crrej` now replaces the 5x5 and 7x7 median filters of
+  astroscrappy with exact reducers filters. Masks and cleaned values do not
+  change. With `sepmed=False`, one 1152 x 9232 KMTNet image took 1.5 s in
+  place of 30.4 s (4 iterations, Apple M4 Pro). Inputs with NaN use the
+  native filters. The change also applies to direct `detect_cosmics` calls
+  after `astroimred.reduction` is imported.
 
 ## 0.4.1 - 2026-11-12
 

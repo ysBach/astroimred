@@ -1,13 +1,17 @@
 import importlib
 
+import astroscrappy.astroscrappy as _scrappy
+import astroscrappy.utils
 import numpy as np
 import pytest
+from astroscrappy import detect_cosmics
 
 import astroimred.reduction as imred
 from astroimred.reduction._presets import MEDCOMB_KEYS_INT
 from astroimred.reduction.crrej import (
     LACOSMIC_CRREJ,
     LACOSMIC_KEYS,
+    _reducers_medfilt,
     _sigma_clipped_std,
     parse_crrej_psf,
 )
@@ -109,3 +113,35 @@ def test_sigma_clipped_std_uses_lowlevel_skip_nonfinite_std(monkeypatch):
 def test_sigma_clipped_std_rejects_astropy_only_kwargs():
     with pytest.raises(ValueError, match="Unsupported sigclip_kw"):
         _sigma_clipped_std(np.ones((2, 3)), {"axis": 0})
+
+
+@pytest.mark.parametrize("size", [5, 7])
+@pytest.mark.parametrize("bad", [None, np.inf, np.nan])
+def test_reducers_medfilt_matches_astroscrappy(size, bad):
+    native = getattr(astroscrappy.utils, f"medfilt{size}")
+    data = np.random.default_rng(0).normal(100, 5, (41, 53)).astype(np.float32)
+    if bad is not None:
+        data[[0, 7, 20, 40], [3, 11, 30, 52]] = bad
+
+    result = _reducers_medfilt(size, native)(data)
+
+    np.testing.assert_array_equal(result, native(data))
+
+
+def test_detect_cosmics_with_reducers_medfilt_matches_native(monkeypatch):
+    rng = np.random.default_rng(1)
+    data = rng.normal(1000, 30, (96, 80)).astype(np.float32)
+    data[rng.integers(0, 96, 40), rng.integers(0, 80, 40)] += 5000
+    kwargs = {"gain": 1.0, "readnoise": 5.0, "niter": 4, "sepmed": False}
+
+    assert _scrappy.medfilt5 is not astroscrappy.utils.medfilt5
+    mask, clean = detect_cosmics(data, **kwargs)
+    for size in (5, 7):
+        monkeypatch.setattr(
+            _scrappy, f"medfilt{size}", getattr(astroscrappy.utils, f"medfilt{size}")
+        )
+    native_mask, native_clean = detect_cosmics(data, **kwargs)
+
+    assert native_mask.sum() > 0
+    np.testing.assert_array_equal(mask, native_mask)
+    np.testing.assert_array_equal(clean, native_clean)
