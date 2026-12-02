@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sysconfig
 from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,11 +27,12 @@ def main() -> None:
     """
     installed = distribution("astroimred")
     assert installed.version == os.environ["EXPECTED_VERSION"]
-    package_path = Path(air.__file__).resolve()
-    assert any(
-        package_path.is_relative_to(Path(sysconfig.get_path(scheme)).resolve())
-        for scheme in ("purelib", "platlib")
-    ), f"Expected installed artifact, imported {package_path}"
+    package_path = Path(air.__file__)
+    # Compare file identity, not paths: uv may install a hard link to its cache,
+    # and Path.resolve() on Windows can return the cache path of that link.
+    assert package_path.samefile(installed.locate_file("astroimred/__init__.py")), (
+        f"Expected installed artifact, imported {package_path}"
+    )
     licenses = [
         file
         for file in installed.files or []
